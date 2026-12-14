@@ -41,6 +41,25 @@ pub struct MenubarFocus {
     title_bounds: RefCell<Vec<Rc<Cell<Bounds<Pixels>>>>>,
     /// The Open Recent entries of the menu last opened, which its `openRecentMenuEntry/<index>` items open.
     pub recent: Vec<Value>,
+    /// menubar.ts `numMenusShown` when it is below the menus: the titles the last frame drew before the More
+    /// button, whose menu holds the rest. `None` when every title fits; `Some(0)` leaves the More button alone.
+    pub overflow: Cell<Option<usize>>,
+    /// Where the More button, the menu bar, the title bar's left part, its window title (at its own width, before
+    /// the title bar clips it) and its toolbar were drawn: the room the titles and the window title have
+    /// (titlebarpart.css `.titlebar-left`, `.titlebar-center`, `.titlebar-right`).
+    pub more_bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub menubar_bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub left_bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub center_bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub toolbar_bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// The window's width when `center_bounds` was measured: the command center is 38% of it.
+    pub center_viewport: Rc<Cell<f32>>,
+    /// Where the window title starts when the bar centers it, set by the title bar before it draws the menu bar.
+    pub center_start: Cell<Option<f32>>,
+    /// Where the title bar's toolbar starts at the window's current width, set before the menu bar draws.
+    pub toolbar_start: Cell<Option<f32>>,
+    /// Where the menu bar's last title or More button ends in this frame, set as it draws.
+    pub menubar_end: Cell<Option<f32>>,
 }
 
 impl MenubarFocus {
@@ -63,6 +82,16 @@ impl MenubarFocus {
     /// The title `.menubar-menu-button.open` or `:focus` highlights.
     pub fn highlighted(&self, index: usize) -> bool {
         self.state >= MenubarState::Focused && self.focused == Some(index)
+    }
+
+    /// Whether title `index` is one the More button holds rather than drawn.
+    pub fn in_overflow(&self, index: usize) -> bool {
+        self.overflow.get().is_some_and(|shown| index >= shown)
+    }
+
+    /// The More button stands for the focused title when that title is one it holds.
+    pub fn more_highlighted(&self) -> bool {
+        self.state >= MenubarState::Focused && self.focused.is_some_and(|index| self.in_overflow(index))
     }
 }
 
@@ -205,7 +234,11 @@ impl Workbench {
         }
         self.menubar_focus.state = MenubarState::Open;
         self.menubar_focus.focused = Some(index);
-        let anchor = self.menubar_focus.title_bounds(index).get();
+        // A title the More button holds opens its menu below that button.
+        let anchor = match self.menubar_focus.in_overflow(index) {
+            true => self.menubar_focus.more_bounds.get(),
+            false => self.menubar_focus.title_bounds(index).get(),
+        };
         let menubar = self.menubar(window);
         let Some((_, actions)) = menubar.menus.get(index) else { return };
         let actions = custom_menu_actions(&menubar, actions);
