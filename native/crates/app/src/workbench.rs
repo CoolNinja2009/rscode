@@ -1612,7 +1612,12 @@ impl Workbench {
                 });
                 let right_start = self.menubar_focus.toolbar_start.get().unwrap_or(right_end);
                 let (start, width) = menubar::title_center_span(viewport_width, natural, left_end, right_start);
-                center.left(px(start)).w(px(width)).overflow_hidden().child(title.flex_none())
+                // With room for it centered, flex centers it at its width in this frame (a command center toggled
+                // since the last frame's measure included).
+                match (start - (viewport_width - natural) / 2.).abs() < 0.5 && width >= natural - 0.5 {
+                    true => center.w_full().justify_center().child(title),
+                    false => center.left(px(start)).w(px(width)).overflow_hidden().child(title.flex_none()),
+                }
             }
             false => center.w_full().justify_center().child(title),
         };
