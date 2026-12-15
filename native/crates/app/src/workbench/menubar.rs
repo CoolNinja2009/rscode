@@ -5,7 +5,7 @@ mod focus;
 #[cfg(test)]
 mod tests;
 
-pub(super) use focus::{MenubarFocus, MenubarState, mnemonic, mnemonic_title, underlined_mnemonic};
+pub(super) use focus::{MenubarFocus, MenubarState, OVERFLOW_INDEX, mnemonic, mnemonic_title, underlined_mnemonic};
 
 use std::collections::BTreeMap;
 
@@ -337,14 +337,7 @@ impl Workbench {
             return Some(menubar.child(menu));
         }
         let focused_bar = self.menubar_focus.state == MenubarState::Focused;
-        let context = self.key_context(window);
-        let menu_titles: Vec<String> = menu_actions(&self.menus, MenuId::MenubarMainMenu, &context)
-            .into_iter()
-            .filter_map(|action| match action {
-                MenuAction::Submenu { title, .. } => Some(title),
-                _ => None,
-            })
-            .collect();
+        let menu_titles = self.menubar_titles(window);
         // menubar.ts `updateOverflowAction`: the titles that fit before the window title, the rest in the More menu.
         // The Linux menu bar's row of its own has the window's width.
         let widths: Vec<f32> = menu_titles.iter().map(|title| menu_title_width(&mnemonic_title(title).0, window)).collect();
@@ -413,11 +406,18 @@ impl Workbench {
                 .when(highlighted, |icon| icon.bg(selection))
                 .when(highlighted && focused_bar, |icon| icon.relative().child(div().absolute().inset_0().rounded(px(5.)).border_1().border_color(focus_border)))
                 .child(self.icon(if shown == 0 { "menu" } else { "more" }, 16., 16., foreground));
-            button("menubar-more".into(), bounds.clone())
+            // menubar.ts `createOverflowMenu`: the More button is `OVERFLOW_INDEX` to the press, the pointer and the
+            // arrow keys.
+            button("menubar-more".into(), bounds)
                 .group("menubar-more")
-                .on_mouse_down(MouseButton::Left, cx.listener(move |workbench, _, window, cx| {
+                .on_mouse_down(MouseButton::Left, cx.listener(|workbench, _, window, cx| {
                     cx.stop_propagation();
-                    workbench.show_custom_menu(None, bounds.get(), window, cx)
+                    workbench.menubar_title_mouse_down(OVERFLOW_INDEX, window, cx)
+                }))
+                .on_hover(cx.listener(|workbench, hovered: &bool, window, cx| {
+                    if *hovered {
+                        workbench.menubar_title_hover(OVERFLOW_INDEX, window, cx);
+                    }
                 }))
                 .child(icon)
         });
@@ -657,7 +657,6 @@ fn native_command(id: &str, title: &str, enabled: bool, checked: bool, menubar: 
     item.checked(checked)
 }
 
-/// strings.ts `truncateMiddle` with its one-character ellipsis.
 /// menubar.css `.toolbar-toggle-more`: 22px wide plus 8px of padding on each side (`.overflow-menu-only`'s 38px).
 const MORE_BUTTON_WIDTH: f32 = 38.;
 
@@ -708,12 +707,14 @@ fn menu_title_width(text: &str, window: &Window) -> f32 {
     f32::from(window.text_system().shape_line(text.to_string().into(), px(13.), &[run], None).width) + 16.
 }
 
-/// `layout_tracker` for the window title, which also records the title bar's `width` it was laid out at.
-pub(super) fn center_tracker(bounds: Rc<Cell<Bounds<Pixels>>>, viewport: Rc<Cell<f32>>, width: f32) -> impl IntoElement {
+/// Records where the window title was drawn and the title bar's `width` it was laid out at, and draws the window
+/// once more only when its width is not the `predicted` one the frame placed it and fitted the menu bar with.
+pub(super) fn center_tracker(bounds: Rc<Cell<Bounds<Pixels>>>, viewport: Rc<Cell<f32>>, predicted: Rc<Cell<f32>>, width: f32) -> impl IntoElement {
     canvas(
         move |painted, window, _| {
             viewport.set(width);
-            if bounds.replace(painted) != painted {
+            bounds.set(painted);
+            if (f32::from(painted.size.width) - predicted.get()).abs() > 0.5 {
                 window.request_animation_frame();
             }
         },
@@ -723,12 +724,13 @@ pub(super) fn center_tracker(bounds: Rc<Cell<Bounds<Pixels>>>, viewport: Rc<Cell
     .size_full()
 }
 
-/// Records where its parent was drawn, and draws the window once more when that changed: the menu bar fits its
-/// titles to the room the title bar's last frame left (menubar.ts schedules `updateOverflowAction` after a layout).
+/// Records where its parent was drawn, and draws the window once more when its size changed: the menu bar fits its
+/// titles to the sizes the title bar's last frame measured (menubar.ts schedules `updateOverflowAction` after a
+/// layout). A resize moves the parent without a new size, and the frame already placed it from the window's width.
 pub(super) fn layout_tracker(bounds: Rc<Cell<Bounds<Pixels>>>) -> impl IntoElement {
     canvas(
         move |painted, window, _| {
-            if bounds.replace(painted) != painted {
+            if bounds.replace(painted).size != painted.size {
                 window.request_animation_frame();
             }
         },
@@ -738,6 +740,7 @@ pub(super) fn layout_tracker(bounds: Rc<Cell<Bounds<Pixels>>>) -> impl IntoEleme
     .size_full()
 }
 
+/// strings.ts `truncateMiddle` with its one-character ellipsis.
 fn truncate_middle(value: &str, max_length: usize) -> String {
     let chars: Vec<char> = value.chars().collect();
     if chars.len() <= max_length {

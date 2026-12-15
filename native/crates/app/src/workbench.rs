@@ -1482,6 +1482,9 @@ impl Workbench {
             && !window.is_fullscreen()
             && (self.native_title_bar || !self.window_controls_hidden);
         let layout_control_enabled = self.setting("workbench.layoutControl.enabled") != Value::Bool(false);
+        // Only the main window's custom bar has a menu bar to fit; its parts' places are kept for it alone, as the
+        // editor windows share this `Workbench` (titlebarpart.css lays out each window's own title bar).
+        let tracks = !auxiliary && OS != Os::Macintosh;
         let disabled = self.color("disabledForeground");
         let command_center = div()
             .id("command-center-center")
@@ -1548,7 +1551,7 @@ impl Workbench {
         let title = title
             // Its own width, which places it and ends the menu bar's titles (menubar.rs `title_center_span`).
             .relative()
-            .child(menubar::center_tracker(self.menubar_focus.center_bounds.clone(), self.menubar_focus.center_viewport.clone(), viewport_width))
+            .when(tracks, |title| title.child(menubar::center_tracker(self.menubar_focus.center_bounds.clone(), self.menubar_focus.center_viewport.clone(), self.menubar_focus.center_natural.clone(), viewport_width)))
             // Windows hit-tests the drag area before any listener runs: the command center blocks it.
             .when(OS == Os::Windows && command_center_visible, |title| title.occlude())
             .on_mouse_down(MouseButton::Right, cx.listener(|workbench, event: &MouseDownEvent, window, cx| {
@@ -1578,20 +1581,30 @@ impl Workbench {
         // between them, clipped (menubar.rs `title_center_span`). The menu bar fits its titles to the centered one.
         // Everything here follows the window's width in the frame that has it: a resize's frame lays out the menu bar
         // from the title's width at the new width (its 38vw command center) and the toolbar's place from its right end.
-        let measured = self.menubar_focus.center_bounds.get().size.width > px(0.);
+        let measured = tracks && self.menubar_focus.center_bounds.get().size.width > px(0.);
         let grown = if command_center_visible { 0.38 * (viewport_width - self.menubar_focus.center_viewport.get()) } else { 0. };
         let natural = f32::from(self.menubar_focus.center_bounds.get().size.width) + grown;
-        self.menubar_focus.center_start.set(measured.then(|| (viewport_width - natural) / 2.));
         let right_end = viewport_width - if OS == Os::Windows || linux_controls { 138. + 12. } else { 12. };
-        let toolbar = self.menubar_focus.toolbar_bounds.get().size.width;
-        self.menubar_focus.toolbar_start.set((toolbar > px(0.)).then(|| right_end - f32::from(toolbar)));
+        if tracks {
+            self.menubar_focus.center_natural.set(natural);
+            self.menubar_focus.center_start.set(measured.then(|| (viewport_width - natural) / 2.));
+            let toolbar = self.menubar_focus.toolbar_bounds.get().size.width;
+            self.menubar_focus.toolbar_start.set((toolbar > px(0.)).then(|| right_end - f32::from(toolbar)));
+            self.menubar_focus.menubar_end.set(None);
+        }
         // titlebarPart.ts `createContentArea` off macOS: the app icon and the custom menu bar (`title_bar_left`), drawn
         // first for where its titles end.
-        self.menubar_focus.menubar_end.set(None);
         let left = (OS != Os::Macintosh).then(|| {
-            self.title_bar_left(auxiliary, foreground, window, cx).absolute().left_0().top_0().h_full().opacity(opacity).child(menubar::layout_tracker(self.menubar_focus.left_bounds.clone()))
+            self.title_bar_left(auxiliary, foreground, window, cx)
+                .absolute()
+                .left_0()
+                .top_0()
+                .h_full()
+                .opacity(opacity)
+                // Only where `menubar_end` is not known: the Linux window with the menu bar in a row of its own.
+                .when(tracks, |left| left.child(output_view::bounds_tracker(self.menubar_focus.left_bounds.clone())))
         });
-        let center = match measured && OS != Os::Macintosh {
+        let center = match measured {
             true => {
                 let left_end = self.menubar_focus.menubar_end.get().unwrap_or_else(|| {
                     let left = self.menubar_focus.left_bounds.get();
@@ -1699,7 +1712,7 @@ impl Workbench {
             .gap(px(4.))
             .when(OS == Os::Windows, |right| right.occlude())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(menubar::layout_tracker(self.menubar_focus.toolbar_bounds.clone()))
+            .when(tracks, |right| right.child(menubar::layout_tracker(self.menubar_focus.toolbar_bounds.clone())))
             .when(!compact, |right| right.children(self.update_title_bar_entry(update_bar, !auxiliary, cx)))
             .child(title_bar_toolbar(actions_bar, div().flex().gap(px(4.)).children(actions), cx));
         // titlebarPart.ts `updateStyles`: an auxiliary title bar keeps `titleBar.border` under the modern UI.
