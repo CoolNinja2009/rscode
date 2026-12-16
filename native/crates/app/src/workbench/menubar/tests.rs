@@ -603,12 +603,13 @@ fn a_press_on_the_more_button_lists_the_menus_that_do_not_fit(cx: &mut TestAppCo
 #[gpui::test]
 fn the_titles_before_the_more_button_still_open_their_menus(cx: &mut TestAppContext) {
     let (workbench, cx) = workbench(None, cx);
-    cx.simulate_resize(gpui::size(px(1400.), px(500.)));
+    // The test font's titles are wider than the app's: 1600px leaves room for every one beside the command center.
+    cx.simulate_resize(gpui::size(px(1600.), px(500.)));
     for _ in 0..4 {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
     }
-    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.menubar_focus.overflow.get()), None, "a 1400px window shows every title");
+    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.menubar_focus.overflow.get()), None, "a 1600px window shows every title");
     cx.simulate_resize(gpui::size(px(900.), px(500.)));
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
