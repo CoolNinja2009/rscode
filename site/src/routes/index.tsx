@@ -2,9 +2,19 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import mark from "../../../port/assets/icon.png";
 import { Desktop } from "../desktop";
+import { Footer } from "../footer";
 import { Icon, RustMark } from "../icon";
+import { pageHead } from "../seo";
 
-export const Route = createFileRoute("/")({ component: Page });
+export const Route = createFileRoute("/")({
+  head: () =>
+    pageHead(
+      "/",
+      "RSCode: Visual Studio Code, Rebuilt in Rust",
+      "Download RSCode, a native Rust and GPUI code editor for macOS, Linux and Windows. Keep your VS Code settings, keyboard shortcuts and extensions.",
+    ),
+  component: Page,
+});
 
 const repo = "https://github.com/rokartur/rscode";
 const latest = `${repo}/releases/latest`;
@@ -33,14 +43,6 @@ const platforms = [
     hover: "group-hover/download:motion-safe:animate-pop",
   },
 ] as const;
-const links = [
-  ["Benchmark", `${repo}#benchmark`],
-  ["Coverage", `${repo}#coverage`],
-  ["Releases", `${repo}/releases`],
-  ["Feedback", `${repo}/issues`],
-  ["GitHub", repo],
-] as const;
-
 const rise = "motion-safe:animate-rise motion-reduce:animate-fade";
 
 function Page() {
@@ -90,7 +92,7 @@ function Page() {
 
         <section className="mt-[38px] ml-(--indent) max-w-[620px] space-y-[19px] tracking-[-0.012em]">
           <p>
-            RSCode is VS Code 1.150.0 as a native app in Rust on GPUI. The workbench, editor and
+            RSCode is VS Code 1.151.0 as a native app in Rust on GPUI. The workbench, editor and
             services are Rust; extensions run unchanged in VS Code's own extension host, on Bun.
           </p>
           <p>
@@ -105,19 +107,7 @@ function Page() {
         </section>
       </main>
 
-      <footer className="mt-[52px] ml-(--indent) text-[13px]/[1.35] tracking-[-0.01em] text-link">
-        <nav className="flex flex-wrap gap-5">
-          <span>RSCode</span>
-          {links.map(([name, href]) => (
-            <a key={name} href={href} className="transition-colors duration-150 hover:text-fg">
-              {name}
-            </a>
-          ))}
-        </nav>
-        <p className="mt-3.5 text-xs">
-          Not affiliated with Microsoft. Visual Studio Code is a trademark of Microsoft.
-        </p>
-      </footer>
+      <Footer />
     </div>
   );
 }

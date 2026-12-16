@@ -153,9 +153,13 @@ pub fn mnemonic(title: &str) -> Option<String> {
 impl Workbench {
     /// The `&&` titles of the main menu, as the custom menu bar shows them.
     pub(in crate::workbench) fn menubar_titles(&self, window: &Window) -> Vec<String> {
-        let context = self.key_context(window);
+        self.menubar_titles_in(&self.key_context(window))
+    }
+
+    /// `menubar_titles` with a key context the caller has.
+    pub(in crate::workbench) fn menubar_titles_in(&self, context: &crate::contextkey::KeyContext) -> Vec<String> {
         let mut titles = Vec::new();
-        for action in menu_actions(&self.menus, MenuId::MenubarMainMenu, &context) {
+        for action in menu_actions(&self.menus, MenuId::MenubarMainMenu, context) {
             if let MenuAction::Submenu { title, .. } = action {
                 titles.push(title);
             }
