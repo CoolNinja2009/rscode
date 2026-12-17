@@ -40,7 +40,7 @@ fn command<'a>(menubar: &'a Menubar, menu: &str, id: &str) -> &'a MenuAction {
 
 /// The Preferences menu is a top-level menu on macOS only, for the app menu; elsewhere it is in File.
 fn main_menu_titles() -> Vec<&'static str> {
-    let mut titles = vec!["File", "Edit", "Selection", "View", "Go", "Terminal", "Help"];
+    let mut titles = vec!["File", "Edit", "Selection", "View", "Go", "Run", "Terminal", "Help"];
     if matches!(crate::keybindings::OS, crate::keybindings::Os::Macintosh) {
         titles.push("Preferences");
     }
@@ -82,6 +82,20 @@ fn menus_follow_the_reference_order_and_enablement(cx: &mut TestAppContext) {
     let (_, edit) = menubar.menus.iter().find(|(title, _)| title == "Edit").unwrap();
     assert_eq!(edit.iter().filter(|action| **action == MenuAction::Separator).count(), 4);
     assert!(enabled(command(&menubar, "Edit", "editor.action.commentLine")));
+
+    // With no debugger installed, discovery is still available from Run.
+    assert!(enabled(command(&menubar, "Run", "debug.installAdditionalDebuggers")));
+    let (_, actions) = menubar.menus.iter().find(|(title, _)| title == "Run").unwrap();
+    assert_eq!(actions.len(), 1);
+
+    workbench.update(cx, |workbench, _| {
+        workbench.debug.debuggers.push(crate::debug::configuration::Debugger { debug_type: "node".into(), contribution: json!({}), extension_id: "a.node".into() });
+    });
+    let menubar = cx.update(|window, cx| workbench.read(cx).menubar(window));
+    assert!(enabled(command(&menubar, "Run", "workbench.action.debug.start")));
+    assert!(enabled(command(&menubar, "Run", "workbench.action.debug.run")));
+    assert!(!enabled(command(&menubar, "Run", "workbench.action.debug.stop")));
+    assert!(!enabled(command(&menubar, "Run", "workbench.action.debug.stepInto")));
 }
 
 /// terminalMenus.ts: the Terminal menu lists the commands the port has.
@@ -135,7 +149,7 @@ fn native_menus_show_keybindings_as_key_equivalents_or_in_the_label(cx: &mut Tes
     let menubar = cx.update(|window, cx| workbench.read(cx).menubar(window));
     let (menus, key_equivalents) = cx.update(|_, cx| native_menus(&menubar, cx));
     let names: Vec<&str> = menus.iter().map(|menu| menu.name.as_ref()).collect();
-    assert_eq!(names, ["RSCode", "File", "Edit", "Selection", "View", "Go", "Terminal", "Window", "Help"]);
+    assert_eq!(names, ["RSCode", "File", "Edit", "Selection", "View", "Go", "Run", "Terminal", "Window", "Help"]);
     let MenuItem::Action { name, .. } = &menus[0].items[0] else { panic!("About first") };
     assert_eq!(name.as_ref(), "About RSCode");
     let names: Vec<&str> = menus[0].items.iter().filter_map(|item| match item {
@@ -284,7 +298,7 @@ fn truncate_middle_keeps_both_ends() {
 }
 
 #[cfg(target_os = "macos")]
-/// The menu bar against 1.147.0's `IMenubarData` (`port/tools/ref-menubar`, menus and keybinding labels kept in
+/// The menu bar against 1.147.0's `IMenubarData` (`port/tools/reference/ref-menubar`, menus and keybinding labels kept in
 /// `reference-empty.json` and `reference-file.json`): every reference item whose command the port registers, in the
 /// reference's order, groups, labels and enablement, nothing more. Open Recent's entries depend on the history.
 fn assert_menubar_matches_the_reference(reference: &str, folder: Option<&Path>, file: Option<&Path>, cx: &mut TestAppContext) {
@@ -303,6 +317,8 @@ fn assert_menubar_matches_the_reference(reference: &str, folder: Option<&Path>, 
         cx.set_global(profiles);
         let mut workbench = Workbench::new(theme, app_root.clone(), workspace, Languages::new(&[]), settings, HostSync::new(std::sync::mpsc::channel().0), cx);
         workbench.set_user_data_profiles(profile, cx);
+        // The reference captures have a debugger, but no active debug session.
+        workbench.debug.debuggers.push(crate::debug::configuration::Debugger { debug_type: "node".into(), contribution: json!({}), extension_id: "a.node".into() });
         workbench.load_keybindings(crate::keybindings::default_keybindings(&[]), user.join("keybindings.json"));
         if let Some(file) = file {
             workbench.open_file(file.to_path_buf(), true, window, cx);
@@ -603,19 +619,16 @@ fn a_press_on_the_more_button_lists_the_menus_that_do_not_fit(cx: &mut TestAppCo
 #[gpui::test]
 fn the_titles_before_the_more_button_still_open_their_menus(cx: &mut TestAppContext) {
     let (workbench, cx) = workbench(None, cx);
-    // The test font's titles are wider than the app's: 1600px leaves room for every one beside the command center.
-    cx.simulate_resize(gpui::size(px(1600.), px(500.)));
-    for _ in 0..4 {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-    }
-    assert_eq!(workbench.read_with(cx, |workbench, _| workbench.menubar_focus.overflow.get()), None, "a 1600px window shows every title");
-    cx.simulate_resize(gpui::size(px(900.), px(500.)));
+    let (width, expected) = settle_with_more(&workbench, cx);
+    // The test font's titles are wider than the app's: 1800px leaves room for every one beside the command center.
+    assert_eq!(settle_at(1800., &workbench, cx), None, "a 1800px window shows every title");
+    // One frame at the narrower width: the titles that fit there.
+    cx.simulate_resize(gpui::size(px(width), px(500.)));
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
     let (overflow, more) = workbench.read_with(cx, |workbench, _| (workbench.menubar_focus.overflow.get(), workbench.menubar_focus.more_bounds.get()));
-    let shown = overflow.expect("a 900px window has no room for every title");
-    assert!(shown >= 2, "some titles still show in 900px: {shown}");
+    let shown = overflow.expect("the narrower window has no room for every title");
+    assert_eq!(shown, expected, "the first frame at {width}px lays out the titles that fit there");
     let last = workbench.read_with(cx, |workbench, _| workbench.menubar_focus.title_bounds(shown - 1).get());
     cx.simulate_click(last.center(), gpui::Modifiers::none());
     cx.run_until_parked();
@@ -628,7 +641,20 @@ fn the_titles_before_the_more_button_still_open_their_menus(cx: &mut TestAppCont
     assert_eq!(count, main_menu_titles().len() - shown, "a press on the More button at {more:?} lists the rest");
 }
 
-/// A 900px window, its title bar drawn until the menu bar has settled: the titles it shows before the More button.
+/// The narrowest width from 1000px whose menu bar shows titles and the More button, not the hamburger alone (in the
+/// test font; a new main menu moves it), and the titles it shows.
+#[cfg(not(target_os = "macos"))]
+fn settle_with_more(workbench: &gpui::Entity<Workbench>, cx: &mut gpui::VisualTestContext) -> (f32, usize) {
+    (1000..=1800)
+        .step_by(50)
+        .find_map(|width| match settle_at(width as f32, workbench, cx) {
+            Some(shown) if shown > 0 => Some((width as f32, shown)),
+            _ => None,
+        })
+        .expect("a width between 1000px and 1800px shows the More button after some titles")
+}
+
+/// A window `width` wide, its title bar drawn until the menu bar has settled: the titles it shows before the More button.
 #[cfg(not(target_os = "macos"))]
 fn settle_at(width: f32, workbench: &gpui::Entity<Workbench>, cx: &mut gpui::VisualTestContext) -> Option<usize> {
     cx.simulate_resize(gpui::size(px(width), px(500.)));
@@ -646,7 +672,7 @@ fn settle_at(width: f32, workbench: &gpui::Entity<Workbench>, cx: &mut gpui::Vis
 #[gpui::test]
 fn the_more_button_is_one_stop_for_the_keys_and_the_pointer(cx: &mut TestAppContext) {
     let (workbench, cx) = workbench(None, cx);
-    let shown = settle_at(900., &workbench, cx).expect("a 900px window has no room for every title");
+    let (_, shown) = settle_with_more(&workbench, cx);
     let hidden = main_menu_titles().len() - shown;
     press_alt(cx);
     assert_eq!(menubar_state(&workbench, cx).1, Some(0));
