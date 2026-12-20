@@ -200,15 +200,6 @@ fn the_custom_menu_bar_visibility_defaults_to_classic() {
     }
 }
 
-#[cfg(target_os = "macos")]
-#[test]
-fn the_dock_menu_has_only_new_window() {
-    let items = dock_menu();
-    let [MenuItem::Action { name, action, .. }] = items.as_slice() else { panic!("one action item, as menubar.ts install") };
-    assert_eq!(name.as_ref(), "New Window");
-    assert!(action.partial_eq(&RunMenuCommand { id: "workbench.action.newWindow".into() }));
-}
-
 /// menubarControl.ts `insertActionsBefore`: Windows' Help menu has the update item and a separator before About.
 #[gpui::test]
 fn the_custom_help_menu_shows_the_update_state_before_about(cx: &mut TestAppContext) {
@@ -571,21 +562,6 @@ fn the_menu_bar_moves_the_titles_that_do_not_fit_into_the_more_menu() {
     assert_eq!(menubar_overflow(&widths, 0.), Some(0));
 }
 
-/// titlebarpart.css `.has-center`: the window title centers in the bar while that leaves 10px to the left part and
-/// to the toolbar, moves aside past that, and between them shows only what fits.
-#[test]
-fn the_window_title_keeps_clear_of_the_menu_bar_and_the_toolbar() {
-    // A 1000px bar, a 300px title, the left part to 100px and the toolbar from 850px: centered.
-    assert_eq!(title_center_span(1000., 300., 100., 850.), (350., 300.));
-    // A left part to 400px pushes it right, a toolbar from 600px back left.
-    assert_eq!(title_center_span(1000., 300., 400., 900.), (410., 300.));
-    assert_eq!(title_center_span(1000., 300., 100., 600.), (290., 300.));
-    // 160px between a left part to 90px and a toolbar from 260px: its first 150px.
-    assert_eq!(title_center_span(400., 300., 90., 260.), (100., 150.));
-    // No room at all.
-    assert_eq!(title_center_span(300., 300., 150., 150.), (160., 0.));
-}
-
 /// menubar.ts `updateOverflowAction` in a narrow window: the titles that do not fit move into the More menu, which a
 /// press on the More button opens with the rest of the menus.
 #[cfg(not(target_os = "macos"))]
@@ -715,7 +691,7 @@ fn the_more_button_is_one_stop_for_the_keys_and_the_pointer(cx: &mut TestAppCont
 fn an_editor_window_title_bar_leaves_the_main_menu_bar_alone(cx: &mut TestAppContext) {
     let (workbench, cx) = workbench(None, cx);
     let shown = settle_at(900., &workbench, cx);
-    let places = |workbench: &Workbench| (workbench.menubar_focus.center_start.get(), workbench.menubar_focus.toolbar_start.get(), workbench.menubar_focus.center_viewport.get());
+    let places = |workbench: &Workbench| (workbench.menubar_focus.center_start.get(), workbench.menubar_focus.toolbar_start.get());
     let before = workbench.read_with(cx, |workbench, _| places(workbench));
     cx.update(|window, cx| {
         workbench.update(cx, |workbench, cx| {

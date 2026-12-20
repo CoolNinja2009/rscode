@@ -47,24 +47,14 @@ pub struct MenubarFocus {
     /// menubar.ts `numMenusShown` when it is below the menus: the titles the last frame drew before the More
     /// button, whose menu holds the rest. `None` when every title fits; `Some(0)` leaves the More button alone.
     pub overflow: Cell<Option<usize>>,
-    /// Where the More button, the menu bar, the title bar's left part, its window title (at its own width, before
-    /// the title bar clips it) and its toolbar were drawn: the room the titles and the window title have
-    /// (titlebarpart.css `.titlebar-left`, `.titlebar-center`, `.titlebar-right`).
     pub more_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub menubar_bounds: Rc<Cell<Bounds<Pixels>>>,
-    pub left_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub center_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub toolbar_bounds: Rc<Cell<Bounds<Pixels>>>,
-    /// The window's width when `center_bounds` was measured: the command center is 38% of it.
-    pub center_viewport: Rc<Cell<f32>>,
-    /// The window title's width the last frame placed it with, which its measured width checks.
-    pub center_natural: Rc<Cell<f32>>,
     /// Where the window title starts when the bar centers it, set by the title bar before it draws the menu bar.
     pub center_start: Cell<Option<f32>>,
     /// Where the title bar's toolbar starts at the window's current width, set before the menu bar draws.
     pub toolbar_start: Cell<Option<f32>>,
-    /// Where the menu bar's last title or More button ends in this frame, set as it draws.
-    pub menubar_end: Cell<Option<f32>>,
 }
 
 impl MenubarFocus {

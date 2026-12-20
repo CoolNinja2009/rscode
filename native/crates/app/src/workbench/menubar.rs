@@ -357,12 +357,6 @@ impl Workbench {
         };
         self.menubar_focus.overflow.set(overflow);
         let shown = overflow.unwrap_or(menu_titles.len());
-        // Where the titles end in this frame, which places the window title (workbench.rs `title_bar`).
-        let start = self.menubar_focus.menubar_bounds.get();
-        if start.size.height > px(0.) && !self.has_native_menu() {
-            let more = if overflow.is_some() { MORE_BUTTON_WIDTH } else { 0. };
-            self.menubar_focus.menubar_end.set(Some(f32::from(start.origin.x) + widths[..shown].iter().sum::<f32>() + more));
-        }
         let mut titles = Vec::new();
         for (index, title) in menu_titles.into_iter().enumerate() {
             if index >= shown {
@@ -697,41 +691,10 @@ pub fn menubar_overflow(widths: &[f32], available: f32) -> Option<usize> {
     Some(shown)
 }
 
-/// titlebarpart.css `.has-center`: where the window title, `width` wide, starts in a bar `bar` wide and how much of
-/// it shows. `.titlebar-left` and `.titlebar-right` grow alike, so it centers in the bar while that leaves 10px
-/// (`.titlebar-center`'s margin) to the left part, ending at `left_end`, and to the toolbar, starting at
-/// `right_start`; past that it moves aside, and between them `.window-title`'s `overflow: hidden` clips its end.
-pub fn title_center_span(bar: f32, width: f32, left_end: f32, right_start: f32) -> (f32, f32) {
-    let min = left_end + 10.;
-    let max = right_start - 10.;
-    let mut start = ((bar - width) / 2.).max(min);
-    if start + width > max {
-        start = (max - width).max(min);
-    }
-    (start, (max - start).clamp(0., width))
-}
-
 /// A title's width: its text at the bar's 13px and the label's 8px padding on each side.
 fn menu_title_width(text: &str, window: &Window) -> f32 {
     let run = TextRun { len: text.len(), font: window.text_style().font(), color: gpui::black(), background_color: None, underline: None, strikethrough: None };
     f32::from(window.text_system().shape_line(text.to_string().into(), px(13.), &[run], None).width) + 16.
-}
-
-/// Records where the window title was drawn and the title bar's `width` it was laid out at, and draws the window
-/// once more only when its width is not the `predicted` one the frame placed it and fitted the menu bar with.
-pub(super) fn center_tracker(bounds: Rc<Cell<Bounds<Pixels>>>, viewport: Rc<Cell<f32>>, predicted: Rc<Cell<f32>>, width: f32) -> impl IntoElement {
-    canvas(
-        move |painted, window, _| {
-            viewport.set(width);
-            bounds.set(painted);
-            if (f32::from(painted.size.width) - predicted.get()).abs() > 0.5 {
-                window.request_animation_frame();
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .size_full()
 }
 
 /// Records where its parent was drawn, and draws the window once more when its size changed: the menu bar fits its
